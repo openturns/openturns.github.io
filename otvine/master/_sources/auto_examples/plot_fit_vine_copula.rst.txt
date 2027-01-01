@@ -21,29 +21,54 @@
 Estimate a Vine copula
 ======================
 
-.. GENERATED FROM PYTHON SOURCE LINES 7-10
+.. GENERATED FROM PYTHON SOURCE LINES 7-27
 
 .. code-block:: Python
 
+    import importlib.util
+    import io
+    import shutil
+
+    import matplotlib.pyplot as plt
     import openturns as ot
     import otvine
 
 
+    def show_vine(vine, title):
+        """Render the vine structure with pydot, if available."""
+        if importlib.util.find_spec("pydot") is None or shutil.which("dot") is None:
+            print(f"pydot/graphviz not available: skipping graph of {title}")
+            return
+        png = vine.toPydot().create_png()
+        plt.imshow(plt.imread(io.BytesIO(png)))
+        plt.axis("off")
+        plt.title(title)
 
 
 
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 11-12
 
-Generate a copula sample
 
-.. GENERATED FROM PYTHON SOURCE LINES 12-14
+
+.. GENERATED FROM PYTHON SOURCE LINES 28-29
+
+Generate a sample from a 4-dimensional D-vine copula
+
+.. GENERATED FROM PYTHON SOURCE LINES 29-39
 
 .. code-block:: Python
 
-    sample = ot.ClaytonCopula().getSample(1000)
+    ot.RandomGenerator.SetSeed(0)
+    true_copula = otvine.VineCopula(["A", "B", "C", "D"])
+    true_copula.addEdge("A", "B", [], ot.FrankCopula(3.0))
+    true_copula.addEdge("B", "C", [], ot.GumbelCopula(2.0))
+    true_copula.addEdge("C", "D", [], ot.FrankCopula(2.0))
+    true_copula.addEdge("A", "C", ["B"], ot.ClaytonCopula(1.5))
+    true_copula.addEdge("B", "D", ["C"], ot.GumbelCopula(1.5))
+    true_copula.addEdge("A", "D", ["B", "C"], ot.ClaytonCopula(2.0))
+    sample = true_copula.getSample(1000)
 
 
 
@@ -52,19 +77,108 @@ Generate a copula sample
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 15-16
+.. GENERATED FROM PYTHON SOURCE LINES 40-41
 
-Estimate a Vine copula
+The true vine used to generate the sample
 
-.. GENERATED FROM PYTHON SOURCE LINES 16-18
+.. GENERATED FROM PYTHON SOURCE LINES 41-46
+
+.. code-block:: Python
+
+    for edge in true_copula.getEdges():
+        conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
+        print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
+    show_vine(true_copula, "True D-vine")
+
+
+
+
+.. image-sg:: /auto_examples/images/sphx_glr_plot_fit_vine_copula_001.png
+   :alt: True D-vine
+   :srcset: /auto_examples/images/sphx_glr_plot_fit_vine_copula_001.png
+   :class: sphx-glr-single-img
+
+
+.. rst-class:: sphx-glr-script-out
+
+ .. code-block:: none
+
+    A-B: FrankCopula(theta = 3)
+    B-C: GumbelCopula(theta = 2)
+    C-D: FrankCopula(theta = 2)
+    A-C | B: ClaytonCopula(theta = 1.5)
+    B-D | C: GumbelCopula(theta = 1.5)
+    A-D | B, C: ClaytonCopula(theta = 2)
+
+
+
+
+.. GENERATED FROM PYTHON SOURCE LINES 47-49
+
+Estimate a general R-vine copula and show its structure (the
+fitted first tree need not be the true D-vine path)
+
+.. GENERATED FROM PYTHON SOURCE LINES 49-56
 
 .. code-block:: Python
 
     factory = otvine.VineCopulaFactory()
-    distribution = factory.build(sample)
+    distribution = factory.buildAsVineCopula(sample)
+    for edge in distribution.getEdges():
+        conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
+        print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
+    show_vine(distribution, "Fitted R-vine")
 
 
 
+
+.. image-sg:: /auto_examples/images/sphx_glr_plot_fit_vine_copula_002.png
+   :alt: Fitted R-vine
+   :srcset: /auto_examples/images/sphx_glr_plot_fit_vine_copula_002.png
+   :class: sphx-glr-single-img
+
+
+.. rst-class:: sphx-glr-script-out
+
+ .. code-block:: none
+
+    A-C: RotatedCopula(copula=GumbelCopula(theta = 2.06313), rotation=180)
+    C-B: GumbelCopula(theta = 1.90952)
+    B-D: StudentCopula(nu = 14.2457, R = [[ 1        0.587984 ]
+     [ 0.587984 1        ]])
+    A-B | C: RotatedCopula(copula=Joe93Copula(theta = 1.13929), rotation=90)
+    C-D | B: RotatedCopula(copula=GumbelCopula(theta = 1.13118), rotation=90)
+    A-D | C, B: ClaytonCopula(theta = 1.49247)
+
+
+
+
+.. GENERATED FROM PYTHON SOURCE LINES 57-62
+
+The fitted vine has a different structure and pair families from
+the true D-vine: vine representations are not unique, and the
+sequential maximum-spanning-tree fit only greedily maximizes
+each tree (here it prefers the strongest marginal pairs first).
+The densities are nevertheless close on the sample:
+
+.. GENERATED FROM PYTHON SOURCE LINES 62-66
+
+.. code-block:: Python
+
+    print("mean log-likelihood (fitted):",
+          distribution.computeLogPDF(sample).computeMean()[0])
+    print("mean log-likelihood (true):  ",
+          true_copula.computeLogPDF(sample).computeMean()[0])
+
+
+
+
+.. rst-class:: sphx-glr-script-out
+
+ .. code-block:: none
+
+    mean log-likelihood (fitted): 1.2742650340272996
+    mean log-likelihood (true):   1.4764005123445207
 
 
 
@@ -72,7 +186,7 @@ Estimate a Vine copula
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 0.165 seconds)
+   **Total running time of the script:** (0 minutes 0.145 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_fit_vine_copula.py:
