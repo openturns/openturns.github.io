@@ -19,6 +19,7 @@ def show_vine(vine, title):
         print(f"pydot/graphviz not available: skipping graph of {title}")
         return
     png = vine.toPydot().create_png()
+    plt.figure()
     plt.imshow(plt.imread(io.BytesIO(png)))
     plt.axis("off")
     plt.title(title)
@@ -35,6 +36,10 @@ true_copula.addEdge("A", "C", ["B"], ot.ClaytonCopula(1.5))
 true_copula.addEdge("B", "D", ["C"], ot.GumbelCopula(1.5))
 true_copula.addEdge("A", "D", ["B", "C"], ot.ClaytonCopula(2.0))
 sample = true_copula.getSample(1000)
+# Independent validation sample from the same true copula, used
+# below to compare the fitted forms out of sample
+ot.RandomGenerator.SetSeed(1)
+validation_sample = true_copula.getSample(1000)
 
 # %%
 # The true vine used to generate the sample
@@ -44,22 +49,51 @@ for edge in true_copula.getEdges():
 show_vine(true_copula, "True D-vine")
 
 # %%
-# Estimate a general R-vine copula and show its structure (the
-# fitted first tree need not be the true D-vine path)
+# Estimate a vine copula from the sample in each of the three
+# standard forms. The variants share the sequential pair-copula
+# selection; they differ only in the first-tree structure search:
+# a general R-vine (maximum spanning tree), a D-vine (maximum
+# spanning path) and a C-vine (star around a greedily chosen centre).
 factory = otvine.VineCopulaFactory()
-distribution = factory.buildAsVineCopula(sample)
-for edge in distribution.getEdges():
-    conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
-    print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
-show_vine(distribution, "Fitted R-vine")
+fitted = {}
 
 # %%
-# The fitted vine has a different structure and pair families from
-# the true D-vine: vine representations are not unique, and the
-# sequential maximum-spanning-tree fit only greedily maximizes
-# each tree (here it prefers the strongest marginal pairs first).
-# The densities are nevertheless close on the sample:
-print("mean log-likelihood (fitted):",
-      distribution.computeLogPDF(sample).computeMean()[0])
-print("mean log-likelihood (true):  ",
-      true_copula.computeLogPDF(sample).computeMean()[0])
+# General R-vine fit
+fitted["R-vine"] = factory.buildRVine(sample)
+for edge in fitted["R-vine"].getEdges():
+    conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
+    print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
+show_vine(fitted["R-vine"], "Fitted R-vine")
+
+# %%
+# D-vine fit (maximum spanning path)
+fitted["D-vine"] = factory.buildDVine(sample)
+for edge in fitted["D-vine"].getEdges():
+    conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
+    print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
+show_vine(fitted["D-vine"], "Fitted D-vine")
+
+# %%
+# C-vine fit (star around a greedily chosen centre)
+fitted["C-vine"] = factory.buildCVine(sample)
+for edge in fitted["C-vine"].getEdges():
+    conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
+    print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
+show_vine(fitted["C-vine"], "Fitted C-vine")
+
+# %%
+# Compare the forms by mean log-likelihood on the training sample
+# and on the independent validation sample. None of the greedy
+# fits recovers the true D-vine path: vine representations are
+# not unique, and the sequential fits only greedily maximize each
+# tree (preferring the strongest marginal pairs first). The
+# ranking on one sample need not favour the most general form,
+# since the full likelihood is never maximized jointly.
+print(f"{'model':<14}{'train':>10}{'validation':>12}")
+print(f"{'true D-vine':<14}"
+      f"{true_copula.computeLogPDF(sample).computeMean()[0]:>10.4f}"
+      f"{true_copula.computeLogPDF(validation_sample).computeMean()[0]:>12.4f}")
+for form, distribution in fitted.items():
+    print(f"{form:<14}"
+          f"{distribution.computeLogPDF(sample).computeMean()[0]:>10.4f}"
+          f"{distribution.computeLogPDF(validation_sample).computeMean()[0]:>12.4f}")

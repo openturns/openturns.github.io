@@ -21,7 +21,7 @@
 Estimate a Vine copula
 ======================
 
-.. GENERATED FROM PYTHON SOURCE LINES 7-27
+.. GENERATED FROM PYTHON SOURCE LINES 7-28
 
 .. code-block:: Python
 
@@ -40,6 +40,7 @@ Estimate a Vine copula
             print(f"pydot/graphviz not available: skipping graph of {title}")
             return
         png = vine.toPydot().create_png()
+        plt.figure()
         plt.imshow(plt.imread(io.BytesIO(png)))
         plt.axis("off")
         plt.title(title)
@@ -52,11 +53,11 @@ Estimate a Vine copula
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 28-29
+.. GENERATED FROM PYTHON SOURCE LINES 29-30
 
 Generate a sample from a 4-dimensional D-vine copula
 
-.. GENERATED FROM PYTHON SOURCE LINES 29-39
+.. GENERATED FROM PYTHON SOURCE LINES 30-44
 
 .. code-block:: Python
 
@@ -69,6 +70,10 @@ Generate a sample from a 4-dimensional D-vine copula
     true_copula.addEdge("B", "D", ["C"], ot.GumbelCopula(1.5))
     true_copula.addEdge("A", "D", ["B", "C"], ot.ClaytonCopula(2.0))
     sample = true_copula.getSample(1000)
+    # Independent validation sample from the same true copula, used
+    # below to compare the fitted forms out of sample
+    ot.RandomGenerator.SetSeed(1)
+    validation_sample = true_copula.getSample(1000)
 
 
 
@@ -77,11 +82,11 @@ Generate a sample from a 4-dimensional D-vine copula
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 40-41
+.. GENERATED FROM PYTHON SOURCE LINES 45-46
 
 The true vine used to generate the sample
 
-.. GENERATED FROM PYTHON SOURCE LINES 41-46
+.. GENERATED FROM PYTHON SOURCE LINES 46-51
 
 .. code-block:: Python
 
@@ -113,21 +118,41 @@ The true vine used to generate the sample
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 47-49
+.. GENERATED FROM PYTHON SOURCE LINES 52-57
 
-Estimate a general R-vine copula and show its structure (the
-fitted first tree need not be the true D-vine path)
+Estimate a vine copula from the sample in each of the three
+standard forms. The variants share the sequential pair-copula
+selection; they differ only in the first-tree structure search:
+a general R-vine (maximum spanning tree), a D-vine (maximum
+spanning path) and a C-vine (star around a greedily chosen centre).
 
-.. GENERATED FROM PYTHON SOURCE LINES 49-56
+.. GENERATED FROM PYTHON SOURCE LINES 57-60
 
 .. code-block:: Python
 
     factory = otvine.VineCopulaFactory()
-    distribution = factory.buildAsVineCopula(sample)
-    for edge in distribution.getEdges():
+    fitted = {}
+
+
+
+
+
+
+
+
+.. GENERATED FROM PYTHON SOURCE LINES 61-62
+
+General R-vine fit
+
+.. GENERATED FROM PYTHON SOURCE LINES 62-68
+
+.. code-block:: Python
+
+    fitted["R-vine"] = factory.buildRVine(sample)
+    for edge in fitted["R-vine"].getEdges():
         conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
         print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
-    show_vine(distribution, "Fitted R-vine")
+    show_vine(fitted["R-vine"], "Fitted R-vine")
 
 
 
@@ -153,22 +178,104 @@ fitted first tree need not be the true D-vine path)
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 57-62
+.. GENERATED FROM PYTHON SOURCE LINES 69-70
 
-The fitted vine has a different structure and pair families from
-the true D-vine: vine representations are not unique, and the
-sequential maximum-spanning-tree fit only greedily maximizes
-each tree (here it prefers the strongest marginal pairs first).
-The densities are nevertheless close on the sample:
+D-vine fit (maximum spanning path)
 
-.. GENERATED FROM PYTHON SOURCE LINES 62-66
+.. GENERATED FROM PYTHON SOURCE LINES 70-76
 
 .. code-block:: Python
 
-    print("mean log-likelihood (fitted):",
-          distribution.computeLogPDF(sample).computeMean()[0])
-    print("mean log-likelihood (true):  ",
-          true_copula.computeLogPDF(sample).computeMean()[0])
+    fitted["D-vine"] = factory.buildDVine(sample)
+    for edge in fitted["D-vine"].getEdges():
+        conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
+        print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
+    show_vine(fitted["D-vine"], "Fitted D-vine")
+
+
+
+
+.. image-sg:: /auto_examples/images/sphx_glr_plot_fit_vine_copula_003.png
+   :alt: Fitted D-vine
+   :srcset: /auto_examples/images/sphx_glr_plot_fit_vine_copula_003.png
+   :class: sphx-glr-single-img
+
+
+.. rst-class:: sphx-glr-script-out
+
+ .. code-block:: none
+
+    A-C: RotatedCopula(copula=GumbelCopula(theta = 2.06313), rotation=180)
+    C-B: GumbelCopula(theta = 1.90952)
+    B-D: StudentCopula(nu = 14.2457, R = [[ 1        0.587984 ]
+     [ 0.587984 1        ]])
+    A-B | C: RotatedCopula(copula=Joe93Copula(theta = 1.13929), rotation=90)
+    C-D | B: RotatedCopula(copula=GumbelCopula(theta = 1.13118), rotation=90)
+    A-D | C, B: ClaytonCopula(theta = 1.49247)
+
+
+
+
+.. GENERATED FROM PYTHON SOURCE LINES 77-78
+
+C-vine fit (star around a greedily chosen centre)
+
+.. GENERATED FROM PYTHON SOURCE LINES 78-84
+
+.. code-block:: Python
+
+    fitted["C-vine"] = factory.buildCVine(sample)
+    for edge in fitted["C-vine"].getEdges():
+        conditioning = " | " + ", ".join(edge.conditioning) if edge.conditioning else ""
+        print(f"{edge.first}-{edge.second}{conditioning}: {edge.copula}")
+    show_vine(fitted["C-vine"], "Fitted C-vine")
+
+
+
+
+.. image-sg:: /auto_examples/images/sphx_glr_plot_fit_vine_copula_004.png
+   :alt: Fitted C-vine
+   :srcset: /auto_examples/images/sphx_glr_plot_fit_vine_copula_004.png
+   :class: sphx-glr-single-img
+
+
+.. rst-class:: sphx-glr-script-out
+
+ .. code-block:: none
+
+    B-C: GumbelCopula(theta = 1.90952)
+    A-C: RotatedCopula(copula=GumbelCopula(theta = 2.06313), rotation=180)
+    C-D: StudentCopula(nu = 11.0782, R = [[ 1        0.304282 ]
+     [ 0.304282 1        ]])
+    B-A | C: RotatedCopula(copula=Joe93Copula(theta = 1.13929), rotation=270)
+    A-D | C: RotatedCopula(copula=Joe93Copula(theta = 1.7529), rotation=180)
+    B-D | C, A: GumbelCopula(theta = 1.85544)
+
+
+
+
+.. GENERATED FROM PYTHON SOURCE LINES 85-92
+
+Compare the forms by mean log-likelihood on the training sample
+and on the independent validation sample. None of the greedy
+fits recovers the true D-vine path: vine representations are
+not unique, and the sequential fits only greedily maximize each
+tree (preferring the strongest marginal pairs first). The
+ranking on one sample need not favour the most general form,
+since the full likelihood is never maximized jointly.
+
+.. GENERATED FROM PYTHON SOURCE LINES 92-100
+
+.. code-block:: Python
+
+    print(f"{'model':<14}{'train':>10}{'validation':>12}")
+    print(f"{'true D-vine':<14}"
+          f"{true_copula.computeLogPDF(sample).computeMean()[0]:>10.4f}"
+          f"{true_copula.computeLogPDF(validation_sample).computeMean()[0]:>12.4f}")
+    for form, distribution in fitted.items():
+        print(f"{form:<14}"
+              f"{distribution.computeLogPDF(sample).computeMean()[0]:>10.4f}"
+              f"{distribution.computeLogPDF(validation_sample).computeMean()[0]:>12.4f}")
 
 
 
@@ -177,16 +284,14 @@ The densities are nevertheless close on the sample:
 
  .. code-block:: none
 
-    mean log-likelihood (fitted): 1.2742650340272996
-    mean log-likelihood (true):   1.4764005123445207
+    model              train  validation
+    true D-vine       1.4764      1.4297
+    R-vine            1.2743      1.2480
+    D-vine            1.2743      1.2480
+    C-vine            1.2996      1.2555
 
 
 
-
-
-.. rst-class:: sphx-glr-timing
-
-   **Total running time of the script:** (0 minutes 0.220 seconds)
 
 
 .. _sphx_glr_download_auto_examples_plot_fit_vine_copula.py:
